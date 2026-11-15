@@ -1,12 +1,15 @@
 [app]
 name = "DataDrop Guardian"
 database_path = "data/datadrop.db"
+max_upload_mb = 20
 
 [monitor]
 scan_interval_seconds = 1.0
 incoming_dir = "data/incoming"
 processed_dir = "data/processed"
 quarantine_dir = "data/quarantine"
+# Website uploads wait here; the folder monitor never looks inside.
+staging_dir = "data/staging"
 
 [[pipelines]]
 id = "customer_export"

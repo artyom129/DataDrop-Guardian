@@ -4,9 +4,12 @@ __pycache__/
 .venv/
 .env
 data/*.db
+data/*.db-wal
+data/*.db-shm
 data/incoming/*
 data/processed/*
 data/quarantine/*
+data/staging/
 !data/incoming/.gitkeep
 !data/processed/.gitkeep
 !data/quarantine/.gitkeep

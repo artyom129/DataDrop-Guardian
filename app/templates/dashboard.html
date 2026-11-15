@@ -1,11 +1,125 @@
-{% extends "base.html" %}{% block content %}
-<section class="hero"><div><span>Automated file intake</span><h1>Validate every incoming file before it reaches production.</h1><p>CSV and JSON files are fingerprinted, checked against schemas, accepted, or quarantined with exact row-level errors.</p></div><div><a class="btn primary" href="/files">Review files</a><a class="btn" href="/exports/files.xlsx">Export Excel</a></div></section>
-<section class="stats"><article><small>Total files</small><strong>{{stats.total}}</strong></article><article><small>Accepted</small><strong>{{stats.accepted}}</strong></article><article><small>Quarantined</small><strong>{{stats.quarantined}}</strong></article><article><small>Duplicates</small><strong>{{stats.duplicates}}</strong></article><article><small>Success rate</small><strong>{{stats.success_rate}}%</strong></article></section>
-<div class="grid"><section class="panel"><span class="eyebrow">Live demo</span><h2>Create a test file</h2><p>Each button processes a real file through the production pipeline.</p>
-<form action="/demo/valid" method="post"><button class="demo good"><b>Valid file</b><small>Correct columns and values</small></button></form>
-<form action="/demo/invalid" method="post"><button class="demo bad"><b>Invalid file</b><small>Bad email, date, balance and duplicate row</small></button></form>
-<form action="/demo/duplicate" method="post"><button class="demo warn"><b>Duplicate file</b><small>Same SHA-256 fingerprint</small></button></form>
-<form action="/upload" method="post" enctype="multipart/form-data" class="upload"><b>Upload CSV or JSON</b><input type="file" name="file" required><button class="btn primary">Process</button></form>
-</section><section class="panel"><span class="eyebrow">Audit queue</span><h2>Latest files</h2><table><thead><tr><th>File</th><th>Rows</th><th>Errors</th><th>Status</th></tr></thead><tbody>
-{% for row in rows %}<tr><td><a href="/files/{{row.id}}">{{row.filename}}</a><small>{{row.pipeline_id or '—'}}</small></td><td>{{row.row_count}}</td><td>{{row.error_count}}</td><td><i class="{{row.status}}">{{row.status}}</i></td></tr>{% else %}<tr><td colspan="4">No files yet.</td></tr>{% endfor %}
-</tbody></table></section></div>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Intake · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Intake</h1>
+    <p>Every file dropped into <span class="mono">incoming/</span> is fingerprinted and checked before anything downstream sees it.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/exports/files.csv">CSV</a>
+    <a class="btn primary" href="/exports/files.xlsx">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      Audit report
+    </a>
+  </div>
+</header>
+
+<section class="panel gate">
+  <div class="gate-figure">
+    <div>
+      <div class="label">Files checked</div>
+      <div class="big">{{ stats.total }}<small>{{ '{:,}'.format(stats.rows) }} rows</small></div>
+      {% if stats.total %}
+      <p>{{ stats.success_rate }}% went straight through. The rest were held back with a reason.</p>
+      {% else %}
+      <p>Nothing has arrived yet. Drop a file below or copy one into the folder.</p>
+      {% endif %}
+    </div>
+    <dl>
+      <div><dt>Rows accepted</dt><dd>{{ '{:,}'.format(stats.rows_accepted) }}</dd></div>
+      <div><dt>Rows rejected</dt><dd>{{ '{:,}'.format(stats.rows_invalid) }}</dd></div>
+    </dl>
+  </div>
+
+  <div class="flow" role="img" aria-label="How incoming files were sorted">
+    {% if flow.total %}
+    <div class="flow-source"><strong>{{ flow.total }}</strong><span>incoming/</span></div>
+    <svg class="flow-svg" viewBox="0 0 200 168" preserveAspectRatio="none" aria-hidden="true">
+      {% for band in flow.bands %}{% if band.count %}
+      <path class="{{ band.css }}" d="{{ band.path }}" stroke-width="{{ band.width }}" vector-effect="non-scaling-stroke"></path>
+      {% endif %}{% endfor %}
+    </svg>
+    <div class="flow-out" style="grid-template-rows: repeat({{ flow.rows }}, 1fr)">
+      {% for band in flow.bands %}
+      <div class="{{ band.css }}"><span>{{ band.label }}<code>{{ band.folder }}</code></span><strong>{{ band.count }}</strong></div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="flow-empty">The sorting picture appears after the first file.</p>
+    {% endif %}
+  </div>
+</section>
+
+<div class="grid">
+  <section class="panel">
+    <div class="panel-head"><h2>Latest files</h2><a href="/files">All files</a></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>File</th><th class="num">Rows</th><th class="num">Errors</th><th>Verdict</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td><a class="file-link" href="/files/{{ row.id }}">{{ row.filename }}</a><span class="sub">{{ row.message }}</span></td>
+            <td class="num">{{ row.row_count }}</td>
+            <td class="num">{{ row.error_count }}</td>
+            <td><span class="verdict {{ row.status }}">{{ row.status }}</span></td>
+          </tr>
+        {% else %}
+          <tr><td class="empty" colspan="4">No files yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-head"><h2>Check a file</h2><span>CSV or JSON, up to {{ settings.max_upload_mb }} MB</span></div>
+      <form method="post" action="/upload" enctype="multipart/form-data" id="upload-form">
+        <label class="drop" id="drop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></svg>
+          <strong>Drop a file here</strong>
+          <span>or click to choose one</span>
+          <input type="file" name="file" accept=".csv,.json" required>
+        </label>
+      </form>
+      <div class="samples">
+        <form method="post" action="/demo/valid"><button class="sample ok"><b>Clean export</b><small>3 good customers</small></button></form>
+        <form method="post" action="/demo/invalid"><button class="sample bad"><b>Messy export</b><small>bad email, date, NaN</small></button></form>
+        <form method="post" action="/demo/duplicate"><button class="sample dup"><b>Sent twice</b><small>same bytes again</small></button></form>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>What breaks files</h2><span>errors by field</span></div>
+      {% if fields %}
+      {% set peak = fields[0].errors %}
+      <ul class="fields">
+        {% for field in fields %}
+        <li><code>{{ field.field }}</code><span class="muted num">{{ field.errors }} in {{ field.files }} file{{ '' if field.files == 1 else 's' }}</span><span class="bar"><i style="width:{{ (field.errors / peak * 100) | round(1) }}%"></i></span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty">No rejected rows yet.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<script>
+  // Drag a file onto the box to send it; clicking still opens the picker.
+  const drop = document.getElementById("drop");
+  const form = document.getElementById("upload-form");
+  const input = form.querySelector("input");
+  input.addEventListener("change", () => input.files.length && form.submit());
+  ["dragenter", "dragover"].forEach((type) => drop.addEventListener(type, (event) => { event.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((type) => drop.addEventListener(type, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    if (!event.dataTransfer.files.length) return;
+    input.files = event.dataTransfer.files;
+    form.submit();
+  });
+</script>
+{% endblock %}

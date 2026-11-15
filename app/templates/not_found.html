@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Not found · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Nothing here</h1>
+    <p>This file record or page does not exist. It may have been cleared when the demo data was reset.</p>
+  </div>
+</header>
+<div class="actions">
+  <a class="btn primary" href="/files">All files</a>
+  <a class="btn" href="/">Intake</a>
+</div>
+{% endblock %}

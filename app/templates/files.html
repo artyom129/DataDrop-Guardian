@@ -1,6 +1,46 @@
-{% extends "base.html" %}{% block content %}
-<section class="hero"><div><span>Processing history</span><h1>File audit</h1><p>Search accepted files, quarantined files, duplicates, and validation results.</p></div><div><a class="btn" href="/exports/files.csv">CSV</a><a class="btn primary" href="/exports/files.xlsx">Excel</a></div></section>
-<section class="panel"><form class="filters"><input name="q" value="{{q}}" placeholder="Search filename"><select name="status"><option value="">All statuses</option>{% for x in ['accepted','quarantined','duplicate'] %}<option {% if status==x %}selected{% endif %}>{{x}}</option>{% endfor %}</select><button class="btn primary">Filter</button></form>
-<table><thead><tr><th>File</th><th>Pipeline</th><th>Rows</th><th>Valid</th><th>Invalid</th><th>Duplicates</th><th>Errors</th><th>Status</th></tr></thead><tbody>
-{% for row in rows %}<tr><td><a href="/files/{{row.id}}">{{row.filename}}</a><small>{{row.message}}</small></td><td>{{row.pipeline_id or '—'}}</td><td>{{row.row_count}}</td><td>{{row.valid_rows}}</td><td>{{row.invalid_rows}}</td><td>{{row.duplicate_rows}}</td><td>{{row.error_count}}</td><td><i class="{{row.status}}">{{row.status}}</i></td></tr>{% else %}<tr><td colspan="8">No matching files.</td></tr>{% endfor %}
-</tbody></table></section>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Files · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Files</h1>
+    <p>The full audit trail: what arrived, what it was checked against and where it went.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/exports/files.csv">CSV</a>
+    <a class="btn primary" href="/exports/files.xlsx">Audit report</a>
+  </div>
+</header>
+
+<section class="panel">
+  <form class="filters" method="get" role="search">
+    <input type="search" name="q" value="{{ q }}" placeholder="File name or message" aria-label="Search">
+    <select name="status" aria-label="Verdict">
+      <option value="">Any verdict</option>
+      {% for value in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ value | capitalize }}</option>{% endfor %}
+    </select>
+    <button class="btn primary" type="submit">Apply</button>
+  </form>
+  <div class="count-line">{{ rows | length }} file{{ '' if rows | length == 1 else 's' }}{% if q or status %} · <a href="/files">clear filters</a>{% endif %}</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>File</th><th>Pipeline</th><th class="num">Rows</th><th class="num">Valid</th><th class="num">Rejected</th><th>Checked</th><th>Verdict</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><a class="file-link" href="/files/{{ row.id }}">{{ row.filename }}</a><span class="sub">{{ row.message }}</span></td>
+          <td class="mono" style="font-size:13px">{{ row.pipeline_id or 'none' }}</td>
+          <td class="num">{{ row.row_count }}</td>
+          <td class="num">{{ row.valid_rows }}</td>
+          <td class="num">{{ row.invalid_rows }}</td>
+          <td class="when">{{ row.completed_at | when }}</td>
+          <td><span class="verdict {{ row.status }}">{{ row.status }}</span></td>
+        </tr>
+      {% else %}
+        <tr><td class="empty" colspan="7">No files match these filters.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

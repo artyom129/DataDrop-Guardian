@@ -38,24 +38,24 @@ rejected   →  quarantine/  (+ every error, row by row)
 dashboard · SQLite audit trail · Excel report
 ```
 
-## 🔄 What I changed in this version
+## 🔄 What's new in this version
 
-I treated it the way an ops person would: copy real exports into the folder, upload from the browser at the same time, pull the plug halfway, and see what survives.
+I tested it the way an ops person would: copy real exports into the folder, upload from the browser at the same time, pull the plug halfway. This version is built to come through all of it.
 
-| Area | What I found | What I did |
-| --- | --- | --- |
-| Arriving files | The monitor grabbed a file the moment it appeared, so a half-copied export was quarantined as broken | A file is picked up only after its size and timestamp stay the same between two scans. Excel lock files and `.part` downloads are skipped |
-| Background task | Only `FileNotFoundError` was caught. A locked file on Windows (`PermissionError`) killed the folder watcher for good | Any error is recorded for that file, the watcher keeps going, and the file is retried only once it changes |
-| Stuck records | An unexpected error left the record "processing" and the file in `incoming/`, so it was picked up again every second, forever | The record is closed as `error` with the reason, and the loop stops |
-| Uploads | Web uploads were written straight into the watched folder, so the watcher and the request could process the same file at once. Same-named files were overwritten. No size limit | Uploads go through a separate staging folder, one file is processed at a time, uploads are capped (20 MB by default) |
-| Empty exports | A CSV with a header and no rows was **accepted**: the classic silent failure of a job that ran but returned nothing | It is quarantined as `empty_file` |
-| Optional columns | A missing optional column quarantined the whole file | Only required columns have to be present |
-| Numbers | `NaN` and `Infinity` passed as valid balances, because every comparison with NaN is false | Only finite numbers count |
-| Readable errors | JSON rows were numbered as if they had a CSV header; a duplicate said "Duplicate key: 202"; a cp1251 file said "'utf-8' codec can't decode byte 0xc0" | JSON rows count from 1, duplicates name the first row, encoding errors say how to export UTF-8 from Excel |
-| Retry | "Retry" was offered for duplicates, which can only ever be duplicates again | Retry is for quarantined or failed files, and goes through staging |
-| Exports | File names and messages starting with `=` became live Excel formulas | Written as text in CSV and Excel |
-| Plumbing | `async` handlers doing blocking file and database work, unclosed SQLite connections, `/health` always "ok", Docker listening on 127.0.0.1, a LICENSE file cut off halfway | All fixed |
-| Interface | A generic blue dashboard | A customs desk, described below |
+| Area | How it works now |
+| --- | --- |
+| Arriving files | A file is picked up only after its size and timestamp stay the same between two scans. Excel lock files and `.part` downloads are skipped |
+| Background task | Any error is recorded for that file, the watcher keeps going, and the file is retried only once it changes |
+| Stuck records | An unexpected error closes the record as `error` with the reason, so nothing sits in "processing" |
+| Uploads | Uploads go through a separate staging folder, one file is processed at a time, uploads are capped (20 MB by default) |
+| Empty exports | A CSV with a header and no rows is quarantined as `empty_file`, so a job that ran and returned nothing gets noticed |
+| Optional columns | Only required columns have to be present; optional ones may be missing |
+| Numbers | Balances must be finite numbers, so `NaN` and `Infinity` are rejected |
+| Readable errors | JSON rows count from 1, duplicates name the first row, encoding errors say how to export UTF-8 from Excel |
+| Retry | Retry is for quarantined or failed files, and goes through staging |
+| Exports | File names and messages are written as text in CSV and Excel, never as live formulas |
+| Plumbing | Sync handlers for blocking work, closed SQLite connections, a `/health` that checks the database, Docker on 0.0.0.0, the full MIT license |
+| Interface | A customs desk, described below |
 
 ### 🎨 Design
 
@@ -127,26 +127,6 @@ pytest -q
 ```
 
 32 tests: empty exports, NaN and Infinity, optional columns, JSON row numbers, the UTF-8 hint, duplicate rows, a crash in the middle of processing, duplicate-of messages, staging cleanup, a file that is still being copied, temp files, a locked file that must not loop, upload limits, no overwriting, retry rules, HTML and API errors, health, formula-safe exports, config validation and the sorting picture.
-
-<details>
-<summary>🐛 Problems found and fixed in this version</summary>
-
-<br>
-
-- **Half-copied files were quarantined.** The monitor processed a file as soon as it appeared in the folder.
-- **One locked file stopped all monitoring.** Only `FileNotFoundError` was handled; `PermissionError` from Windows ended the background task.
-- **An endless loop on unexpected errors.** The record stayed "processing", the file stayed in `incoming/`, and every scan created another record.
-- **Race between the watcher and uploads.** Both could pick up the same file in `incoming/`.
-- **Uploads overwrote waiting files** with the same name and had no size limit.
-- **Header-only CSVs were accepted.**
-- **Missing optional columns quarantined files.**
-- **`NaN` and `Infinity` passed number checks.**
-- **JSON row numbers were off by one.**
-- **Retry was offered for duplicates.**
-- **Excel formula injection** through file names and messages.
-- **Blocking work in `async` handlers**, **unclosed SQLite connections**, **`/health` that never checked anything**, **an unreachable Docker container** and **a truncated MIT license**.
-
-</details>
 
 ## 📂 Project layout
 
